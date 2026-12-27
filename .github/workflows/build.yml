@@ -1,0 +1,14 @@
+name: VST3 Windows
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -A x64
+      - run: cmake --build build --config Release --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StemsCapture-VST3-Windows
+          path: build/StemsCapture_artefacts/Release/VST3/
+          if-no-files-found: error
