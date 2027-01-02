@@ -1,14 +1,54 @@
-name: VST3 Windows
+name: StemsLab Windows
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: windows-latest
+    defaults: { run: { shell: pwsh } }
+    env: { ORT: onnxruntime-win-x64-gpu-1.24.4 }
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -B build -A x64
-      - run: cmake --build build --config Release --parallel
+      - name: ONNX Runtime
+        run: |
+          curl.exe -L --fail -o ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v1.24.4/$env:ORT.zip"
+          Expand-Archive ort.zip .
+      - name: Compilar
+        run: |
+          cmake -B build -A x64 -DORT_DIR="$pwd/$env:ORT" -DSTEMS_TESTS=ON
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build build --config Release --parallel
+      - name: Armar el paquete (motor, CUDA, plugin)
+        run: |
+          New-Item -ItemType Directory -Force pkg/engine, pkg/models, ruedas, cuda | Out-Null
+          Copy-Item (Get-ChildItem build -Recurse -Filter stems-engine.exe | Select-Object -First 1).FullName pkg/engine
+          Copy-Item "$env:ORT/lib/*.dll" pkg/engine
+          # Bibliotecas de NVIDIA, tomadas de sus paquetes oficiales (en tu PC no se instala Python)
+          pip download --no-deps --only-binary=:all: --platform win_amd64 -d ruedas nvidia-cuda-runtime-cu12 nvidia-cublas-cu12 nvidia-cufft-cu12 "nvidia-cudnn-cu12==9.*"
+          Get-ChildItem ruedas/*.whl | ForEach-Object { tar -xf $_.FullName -C cuda }
+          Get-ChildItem cuda -Recurse -Filter *.dll | Copy-Item -Destination pkg/engine
+          foreach ($d in 'msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll') { Copy-Item "C:/Windows/System32/$d" pkg/engine }
+          Copy-Item models/*.onnx pkg/models
+          Copy-Item (Get-ChildItem build -Recurse -Directory -Filter StemsLab.vst3 | Select-Object -First 1).FullName pkg -Recurse
+          Copy-Item installer/*, README.md pkg
+      - name: Comprobar que las DLL de CUDA cargan
+        run: |
+          $env:PATH = "$pwd/pkg/engine;C:/Windows/System32"
+          Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string p, IntPtr f, uint flags);'
+          $h = [W.K]::LoadLibraryEx("$pwd/pkg/engine/onnxruntime_providers_cuda.dll", [IntPtr]::Zero, 8)
+          if ($h -eq [IntPtr]::Zero) { throw "Faltan dependencias de CUDA (error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }
+      - name: Probar el plugin de punta a punta (en CPU)
+        timeout-minutes: 30
+        run: |
+          $h = "$pwd/prueba home"
+          New-Item -ItemType Directory -Force "$h/engine", "$h/models" | Out-Null
+          Copy-Item pkg/engine/* "$h/engine"; Copy-Item pkg/models/* "$h/models"
+          $base = 'https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs'
+          foreach ($m in 'BS-Roformer-SW.ckpt','MDX23C-DrumSep-aufr33-jarredou.ckpt') { curl.exe -L --fail -o "$h/models/$m" "$base/$m" }
+          $env:STEMSLAB_HOME = $h
+          $t = (Get-ChildItem build -Recurse -Filter plugin-test.exe | Select-Object -First 1).FullName
+          & $t "$pwd/tests/prueba.wav" "$pwd/prueba salida"
+          if ($LASTEXITCODE) { throw "La prueba fallo" }
       - uses: actions/upload-artifact@v4
         with:
-          name: StemsCapture-VST3-Windows
-          path: build/StemsCapture_artefacts/Release/VST3/
+          name: StemsLab-Windows
+          path: pkg
           if-no-files-found: error

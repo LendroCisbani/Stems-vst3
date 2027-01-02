@@ -1,21 +1,34 @@
-# Stems Capture (módulo 0)
+# StemsLab
 
-VST3 mínimo: deja pasar el audio y lo captura a WAV 32 bits float. **No separa stems todavía.**
+VST3 para Ableton Live 12 (Windows) que separa una canción o una parte en stems, en tu PC.
+Plugin y motor en C++ (JUCE + ONNX Runtime). No requiere Python.
 
-## Compilar para Windows con GitHub Actions
-1. Creá un repositorio y subí el contenido de esta carpeta (incluida `.github`) a la raíz.
-2. Pestaña Actions > "VST3 Windows" > esperá el resultado.
-3. Bajá el artefacto `StemsCapture-VST3-Windows`.
-4. Copiá la carpeta `Stems Capture.vst3` completa a `C:\Program Files\Common Files\VST3`.
-5. Live > Settings > Plug-Ins > activá la carpeta VST3 del sistema > Rescan.
+## Instalar
+1. En GitHub: Actions > última ejecución con tilde verde > Artifacts > `StemsLab-Windows`.
+2. Descomprimí todo, cerrá Ableton y abrí `instalar.bat` (la primera vez descarga 1,1 GB).
+3. En Live: Settings > Plug-Ins > Rescan. Buscá **StemsLab**.
 
-## Probar
-Insertalo en una pista de audio, apretá "Capturar", dale Play y después Stop.
-El WAV queda en `Documentos\StemsCapture`. Desactivá el loop de Live.
+Después de instalar no necesita Internet. Mantené actualizado el driver de NVIDIA.
 
-## Estado
-Probado en Linux: compila y pasa pluginval (nivel 5).
-Sin probar: compilación en Windows, Ableton Live, y la grabación del WAV en un host real.
+## Usar
+Poné StemsLab en una pista de audio, arrastrá la canción a la ventana del plugin, marcá una parte
+(doble clic = todo), tildá los stems y tocá Separar. Escuchar solo suena dentro del plugin.
+Arrastrá cada stem a una pista, o usá Exportar.
 
-## Licencias
-JUCE 8 (AGPLv3 o licencia de JUCE) y el VST3 SDK que trae incluido. Revisalas antes de distribuir.
+## Stems y límites
+| Stem | Origen |
+|---|---|
+| Kick, Snare, Hi-hat, Toms, Platillos | MDX23C DrumSep sobre la batería. Clap no es un stem aparte |
+| Top loop | Batería menos el kick |
+| Drums, Bass, Vocal, Guitarra, Piano, Synths y otros | BS-RoFormer SW. No hay stem de sintes puro |
+
+El proceso es a 44,1 kHz; se devuelve a la frecuencia original (sin recuperar nada por encima de 22 kHz).
+
+## Modelos y licencias
+Los pesos se descargan de [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator);
+este repositorio no los incluye (`models/*.onnx` solo describe la red). No se encontró una licencia clara
+para ninguno de los dos: **solo para uso personal**.
+JUCE (AGPLv3 o licencia comercial), ONNX Runtime (MIT), bibliotecas CUDA de NVIDIA (su licencia).
+
+## Regenerar los grafos (solo desarrollo)
+`tools/exportar_grafos.py` los genera a partir de los modelos originales.
