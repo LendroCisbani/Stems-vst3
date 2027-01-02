@@ -34,7 +34,9 @@ jobs:
           $env:PATH = "$pwd/pkg/engine;C:/Windows/System32"
           Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string p, IntPtr f, uint flags);'
           $h = [W.K]::LoadLibraryEx("$pwd/pkg/engine/onnxruntime_providers_cuda.dll", [IntPtr]::Zero, 8)
-          if ($h -eq [IntPtr]::Zero) { throw "Faltan dependencias de CUDA (error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }
+          $e = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+          # 1114: se encontraron todas las DLL, pero el proveedor solo se inicializa desde onnxruntime.dll
+          if ($h -eq [IntPtr]::Zero -and $e -ne 1114) { throw "Faltan dependencias de CUDA (error $e)" }
       - name: Probar el plugin de punta a punta (en CPU)
         timeout-minutes: 30
         run: |
